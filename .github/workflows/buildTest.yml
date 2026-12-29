@@ -1,6 +1,10 @@
 # =============================================================================
+# OPTIONAL WORKFLOW — turn on with Add-MFProjectWorkflow -Name BuildTest
 # Build Test: check the PUBLISHED module, after Build and Release
 # =============================================================================
+#
+# TO ENABLE: run Add-MFProjectWorkflow -Name BuildTest, which adds this file as
+# buildTest.yml. The tests it runs are already in the buildTest folder.
 #
 # Unit tests load your functions from source/, so they can't see what the build
 # changes: the manifest's export lists, the compiled .psm1, and how the package
@@ -24,11 +28,6 @@
 #
 # If your Build and Release workflow has a different name, change the
 # workflows: entry below to match it.
-#
-# moduleforge.test.astroweather: when the Build and Release run that started this was
-# asked to test a specific ModuleForge version, its name ends with
-# [ModuleForge x.y.z, automatic], and this reports its result to that ModuleForge release's
-# Downstream testing table too. Other runs never do.
 #
 # RELEASE NOTES: the result is added to the tested version's GitHub release
 # notes, as a Build Test section, including when the tests fail. A second job
@@ -79,32 +78,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Work out what to report to ModuleForge
-        id: report
-        shell: pwsh
-        env:
-          PARENT_TITLE: ${{ github.event.workflow_run.display_title }}
-        run: |
-          #Only a Build and Release run asked to test a specific ModuleForge version is named with it
-          if($env:PARENT_TITLE -match '\[ModuleForge (?<version>[0-9A-Za-z.+-]+), (?<trigger>automatic|manual)\]')
-          {
-            "version=$($Matches.version)" >> $env:GITHUB_OUTPUT
-            "trigger=$($Matches.trigger)" >> $env:GITHUB_OUTPUT
-          }else{
-            Write-Verbose 'Not a run testing a specific ModuleForge version, so nothing is reported' -Verbose
-          }
-
-      - name: Report the build test has started to ModuleForge
-        if: steps.report.outputs.version != ''
-        continue-on-error: true
-        shell: pwsh
-        env:
-          DOWNSTREAM_STATUS_TOKEN: ${{ secrets.DOWNSTREAM_STATUS_TOKEN }}
-          REPORT_VERSION: ${{ steps.report.outputs.version }}
-          REPORT_TRIGGER: ${{ steps.report.outputs.trigger }}
-        run: |
-          ./.github/scripts/Send-DownstreamStatus.ps1 -Repository "$($env:GITHUB_REPOSITORY_OWNER)/ModuleForge" -Version $env:REPORT_VERSION -Check 'AstroWeather / Build Test' -State pending -Trigger $env:REPORT_TRIGGER -Description 'Testing the published module' -TargetUrl "$($env:GITHUB_SERVER_URL)/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID)"
 
       - name: Install dependencies #Pester from BuildDependencies.psd1, as the other workflows use
         shell: pwsh
@@ -344,27 +317,6 @@ jobs:
           Write-Host "   Module under test : $moduleName $moduleVersion"
           Write-Host "   Built with        : ModuleForge $mfBuiltVersion"
           Write-Host '=================================================='
-
-      - name: Report the build test result to ModuleForge
-        #Always, so a failed test run is reported too
-        if: always() && steps.report.outputs.version != ''
-        continue-on-error: true
-        shell: pwsh
-        env:
-          DOWNSTREAM_STATUS_TOKEN: ${{ secrets.DOWNSTREAM_STATUS_TOKEN }}
-          REPORT_VERSION: ${{ steps.report.outputs.version }}
-          REPORT_TRIGGER: ${{ steps.report.outputs.trigger }}
-          JOB_STATUS: ${{ job.status }}
-          PASSED: ${{ steps.tests.outputs.passed }}
-          FAILED: ${{ steps.tests.outputs.failed }}
-          TOTAL: ${{ steps.tests.outputs.total }}
-        run: |
-          $state = switch($env:JOB_STATUS){ 'success' { 'success' } 'failure' { 'failure' } default { 'error' } }
-          $note = if($state -eq 'success' -and $env:PASSED){ "$($env:PASSED) tests passed" }
-                  elseif($env:FAILED -and [int]$env:FAILED -gt 0){ "$($env:FAILED) of $($env:TOTAL) tests failed" }
-                  elseif($state -eq 'success'){ 'Build tests passed' }
-                  else{ 'Build Test did not finish' }
-          ./.github/scripts/Send-DownstreamStatus.ps1 -Repository "$($env:GITHUB_REPOSITORY_OWNER)/ModuleForge" -Version $env:REPORT_VERSION -Check 'AstroWeather / Build Test' -State $state -Trigger $env:REPORT_TRIGGER -Description $note -TargetUrl "$($env:GITHUB_SERVER_URL)/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID)"
 
   releaseNotes:
     # Writes the result into the tested version's release notes, including when the tests fail.

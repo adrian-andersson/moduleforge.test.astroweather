@@ -1,22 +1,12 @@
 name: Build and Release
-#[ModuleForge x.y.z, automatic] marks a run that was asked to test that ModuleForge version, which Build Test reads to report it too
-run-name: "Build and Release: ${{ inputs.release }}${{ inputs.moduleforge_version && format(' [ModuleForge {0}, {1}]', inputs.moduleforge_version, inputs.downstream_trigger || 'manual') || '' }}${{ inputs.dry_run && ' - DRY RUN' || '' }}${{ inputs.handover && format(' - for {0}', inputs.handover) || '' }}"
+run-name: "Build and Release: ${{ inputs.release }}${{ inputs.dry_run && ' - DRY RUN' || '' }}${{ inputs.handover && format(' - for {0}', inputs.handover) || '' }}"
 
-# Same as ModuleForge.Test.Private: ModuleForge comes from GitHub Packages (the ModuleForge repo's own feed)
-# rather than PSGallery, so unreleased ModuleForge prereleases get a real build and buildTest run.
+# ModuleForge comes from GitHub Packages (the ModuleForge repo's own feed) rather than PSGallery, as in
+# ModuleForge.Test.Private. After a template update, put that back in the Install the build tools steps.
 #
-# Setup:
-#   - Reading ModuleForge: the ModuleForge package belongs to another repo, so GITHUB_TOKEN can only read it once
-#     this repo is granted access. ModuleForge package > Package settings > Manage Actions access > add
-#     moduleforge.test.astroweather with the Read role.
-#   - Auto-trigger: ModuleForge's Build and Release starts this workflow, as it starts ModuleForge.Test.Public's, with
-#     moduleforge_version set to the version it just published and downstream_trigger to automatic (needs the
-#     TEST_PUBLIC_DISPATCH_TOKEN secret in the ModuleForge repo). The other inputs use their defaults, so the run is a
-#     Next Prerelease, built with exactly that ModuleForge version. GitHub refuses an input a workflow doesn't have, so
-#     after a template update, put both back
-#   - Downstream reporting: a run asked to test a specific ModuleForge version, with the moduleforge_version input, reports its result to that ModuleForge release's Downstream testing table,
-#     with the DOWNSTREAM_STATUS_TOKEN secret (Commit statuses: write on ModuleForge only). Other runs never do.
-#     This repository is public, so the result links to its run
+# Setup: the ModuleForge package belongs to another repo, so GITHUB_TOKEN can only read it once this repo is granted
+# access. ModuleForge package > Package settings > Manage Actions access > add moduleforge.test.astroweather with the
+# Read role.
 
 on:
   workflow_dispatch:
@@ -46,16 +36,10 @@ on:
           - github-packages-prerelease
           - github-packages-latest
       moduleforge_version:
-        description: 'Advanced: optional exact ModuleForge version from GitHub Packages, e.g. 1.4.1-prev001. Overrides dependency_source. Set by ModuleForge''s Build and Release'
+        description: 'Advanced: optional exact ModuleForge version from GitHub Packages, e.g. 1.4.1-prev001. Overrides dependency_source'
         required: false
         default: ''
         type: string
-      downstream_trigger:
-        description: 'Advanced: how this run was started, for ModuleForge''s Downstream testing table. ModuleForge''s Build and Release sets automatic'
-        required: false
-        default: 'manual'
-        type: choice
-        options: [manual, automatic]
       include_source_metadata:
         description: 'Advanced: add the branch and commit this was built from to the package metadata'
         required: false
@@ -118,10 +102,6 @@ jobs:
       psgallery: ${{ steps.psgallery.outputs.publish }}
       psgallery_workflow: ${{ steps.psgallery.outputs.workflow }}
       sign: ${{ steps.signing.outputs.start }}
-    env:
-      #Set only when this run was asked to test a specific ModuleForge version, which is what reports to ModuleForge
-      REPORT_VERSION: ${{ !inputs.dry_run && inputs.moduleforge_version || '' }}
-      REPORT_TRIGGER: ${{ inputs.downstream_trigger || 'manual' }}
 
     steps:
 
@@ -130,15 +110,6 @@ jobs:
         with:
           fetch-depth: 0 #Ensure we are getting all the tag history
           persist-credentials: false #The build runs repository code, so keep the token off disk. Only the tag step gets it
-
-      - name: Report the build has started to ModuleForge
-        if: env.REPORT_VERSION != ''
-        continue-on-error: true
-        shell: pwsh
-        env:
-          DOWNSTREAM_STATUS_TOKEN: ${{ secrets.DOWNSTREAM_STATUS_TOKEN }}
-        run: |
-          ./.github/scripts/Send-DownstreamStatus.ps1 -Repository "$($env:GITHUB_REPOSITORY_OWNER)/ModuleForge" -Version $env:REPORT_VERSION -Check 'AstroWeather / Build' -State pending -Trigger $env:REPORT_TRIGGER -Description 'Building' -TargetUrl "$($env:GITHUB_SERVER_URL)/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID)"
 
       - name: Check the branch can release #limitReleasesToBranches in moduleForgeConfig.xml, before anything installs. A dry run works from any branch
         if: ${{ !inputs.dry_run }}
@@ -305,7 +276,7 @@ jobs:
           }else{
             write-verbose 'Will use the latest stable ModuleForge'
           }
-          #A run ModuleForge started can begin moments after the publish, before the feed lists the new version, so retry
+          #A run can start moments after the publish, before the feed lists the new version, so retry
           $selected = $null
           for($attempt = 1; $attempt -le 6 -and -not $selected; $attempt++){
             write-verbose "Find attempt $attempt for ModuleForge"
@@ -1107,41 +1078,3 @@ jobs:
           write-warning "v$($env:NEXT_VERSION) is released, but simpleSigning.yml didn't start. Run it by hand"
           "⚠️ v$($env:NEXT_VERSION) is released, but simpleSigning.yml didn't start. Run it by hand.`n" >> $env:GITHUB_STEP_SUMMARY
           exit 0
-
-  report:
-    name: Report to ModuleForge
-    needs: [build, test, release]
-    #Always, so a failed build or release is reported too. Only when this run was asked to test a ModuleForge version
-    if: ${{ always() && !inputs.dry_run && inputs.moduleforge_version }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read #Checkout, for the script that sends the status
-    env:
-      #Set only when this run was asked to test a specific ModuleForge version, which is what reports to ModuleForge
-      REPORT_VERSION: ${{ !inputs.dry_run && inputs.moduleforge_version || '' }}
-      REPORT_TRIGGER: ${{ inputs.downstream_trigger || 'manual' }}
-    steps:
-
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: .github/scripts
-          persist-credentials: false
-
-      - name: Report the build result to ModuleForge
-        continue-on-error: true
-        shell: pwsh
-        env:
-          DOWNSTREAM_STATUS_TOKEN: ${{ secrets.DOWNSTREAM_STATUS_TOKEN }}
-          BUILD_RESULT: ${{ needs.build.result }}
-          TEST_RESULT: ${{ needs.test.result }}
-          RELEASE_RESULT: ${{ needs.release.result }}
-          SIGN: ${{ needs.build.outputs.sign }}
-        run: |
-          #All three jobs have to succeed. A job skipped because an earlier one failed reports the earlier one's failure
-          $results = $env:BUILD_RESULT, $env:TEST_RESULT, $env:RELEASE_RESULT
-          $state = if($results -contains 'failure'){ 'failure' }elseif(@($results | Where-Object { $_ -ne 'success' }).Count){ 'error' }else{ 'success' }
-          $note = if($state -eq 'success'){ 'Built and published' }elseif($env:BUILD_RESULT -ne 'success'){ 'Build did not finish' }elseif($env:TEST_RESULT -ne 'success'){ 'Build test did not finish' }else{ 'Release did not finish' }
-          ./.github/scripts/Send-DownstreamStatus.ps1 -Repository "$($env:GITHUB_REPOSITORY_OWNER)/ModuleForge" -Version $env:REPORT_VERSION -Check 'AstroWeather / Build' -State $state -Trigger $env:REPORT_TRIGGER -Description $note -TargetUrl "$($env:GITHUB_SERVER_URL)/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID)"
-          #Simple Signing waits for this run to finish, then replaces this. It stays pending if Simple Signing never started
-          if($state -eq 'success' -and $env:SIGN -eq 'true'){ ./.github/scripts/Send-DownstreamStatus.ps1 -Repository "$($env:GITHUB_REPOSITORY_OWNER)/ModuleForge" -Version $env:REPORT_VERSION -Check 'AstroWeather / Simple Signing' -State pending -Trigger $env:REPORT_TRIGGER -Description 'Signing' -TargetUrl "$($env:GITHUB_SERVER_URL)/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID)" }
