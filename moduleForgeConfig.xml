@@ -11,17 +11,6 @@
       <I32 N="startVersion">1</I32>
       <S N="testDependencies">PesterAndScriptAnalyzer</S>
       <S N="pesterCoverageRunner">Linux</S>
-      <Obj N="pesterAdditionalRunners" RefId="1">
-        <TN RefId="1">
-          <T>Deserialized.System.String[]</T>
-          <T>Deserialized.System.Array</T>
-          <T>Deserialized.System.Object</T>
-        </TN>
-        <LST>
-          <S>Windows</S>
-          <S>macOS</S>
-        </LST>
-      </Obj>
       <B N="pesterCoverageTestsMustPass">true</B>
       <B N="pesterAdditionalMustPass">true</B>
       <I32 N="coverageTarget">75</I32>
@@ -30,11 +19,11 @@
       <B N="fileCoverageMustPass">true</B>
       <B N="noFilesWithZeroCoverage">false</B>
       <B N="lintMustPass">false</B>
-      <Obj N="projectRulesMustPass" RefId="2">
-        <TN RefId="2">
-          <T>System.String[]</T>
-          <T>System.Array</T>
-          <T>System.Object</T>
+      <Obj N="projectRulesMustPass" RefId="1">
+        <TN RefId="1">
+          <T>Deserialized.System.String[]</T>
+          <T>Deserialized.System.Array</T>
+          <T>Deserialized.System.Object</T>
         </TN>
         <LST>
           <S>SecretsScan</S>
@@ -43,7 +32,7 @@
       <S N="sourceProvenance">Auto</S>
       <B N="buildTestReleaseNotes">true</B>
       <B N="changelogAttribution">false</B>
-      <Obj N="limitReleasesToBranches" RefId="3">
+      <Obj N="limitReleasesToBranches" RefId="2">
         <TNRef RefId="1" />
         <LST>
           <S>main</S>
@@ -58,14 +47,14 @@
       <S N="preferredTestFileLocation">SideBySide</S>
       <S N="preferredPublicFolder">Public</S>
       <S N="functionPrefix">AW</S>
-      <Obj N="moduleAuthors" RefId="4">
+      <Obj N="moduleAuthors" RefId="3">
         <TNRef RefId="1" />
         <LST>
           <S>Adrian.Andersson</S>
         </LST>
       </Obj>
       <S N="companyName"></S>
-      <Obj N="tags" RefId="5">
+      <Obj N="tags" RefId="4">
         <TNRef RefId="1" />
         <LST>
           <S>ModuleForge</S>
@@ -82,6 +71,14 @@
       <Nil N="ExternalModuleDependencies" />
       <S N="DefaultCommandPrefix"></S>
       <Nil N="PrivateData" />
+      <Obj N="pesterAdditionalRunners" RefId="5">
+        <TN RefId="2">
+          <T>System.String[]</T>
+          <T>System.Array</T>
+          <T>System.Object</T>
+        </TN>
+        <LST />
+      </Obj>
     </MS>
   </Obj>
 </Objs>
