@@ -20,7 +20,7 @@ This file is yours to change, apart from the Project facts block below, which Mo
 | CI | GitHub Actions |
 | Releases | Build and Release releases only from `main`, and stops on any other branch. A dry run works from any branch |
 | Workflows | Pester, lint and Build and Release, with `BuildTest`, `ProjectRules`, `ReleaseHandover` |
-| Pester runs on | Linux, with coverage, where a failing test fails the check. Also Windows and macOS, where a failing test fails the check |
+| Pester runs on | Linux, with coverage, where a failing test fails the check |
 | Coverage | At least 75% in total, which fails the check when missed, and 75% in each file, which fails the check |
 | Findings | Lint findings are advisory. Project Rules findings in `SecretsScan` fail the check, and the other sets' are advisory |
 | Project Rules | `ArrayAddition`, `Compatibility`, `Complexity`, `Contract`, `CrossPlatform`, `DynamicCode`, `ErrorHygiene`, `HelpExamples`, `Modernize`, `NestedFunctions`, `PesterIntegrity`, `Pitfalls`, `Placeholders`, `SecretsScan`, `Suppressions`, `Verbosity` |
