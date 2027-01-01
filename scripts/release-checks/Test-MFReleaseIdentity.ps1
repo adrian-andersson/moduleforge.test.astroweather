@@ -16,13 +16,13 @@
           - release.json
           - the module's manifest: its version and prerelease, and the commit, run and repository its
             PrivateData.ModuleForge.Source records
-          - the .psm1's header comment: the same commit, run and repository
+          - the header comment of each code file the build writes, the .psm1 and any .Types.ps1 and .Main.ps1 it loads:
+            the same commit, run and repository
         and the SHA256 of the .psd1 and .psm1 against release.json. Where release.json records every file, as it does
         from ModuleForge 1.7, each one is checked, resource/ included, so a file that was changed, added or removed
         after the release is found by name. A project that doesn't record its source,
         as sourceProvenance allows, has no commit in the manifest or header to compare, and Checked says so.
-        If anything differs, something changed the release after it was made. A signed copy, from Simple Signing, still
-        records the run that built it, so for one that's compared with the run its Signature says it's a copy from.
+        If anything differs, something changed the release after it was made.
 
         Manifests are read as data, so nothing in them runs. Needs only PowerShell: it does not import or depend
         on ModuleForge.
@@ -103,19 +103,18 @@ if(!$semver)
 {
     $problems.Add("Version '$($identity.Version)' isn't a semantic version")
 }else{
-    #A signed release's tag ends +signed. The version is the same either way
-    $expectedTag = "v$semver$(if($identity.Signed -eq $true){ '+signed' })"
-    if($identity.Tag -cne $expectedTag){ $problems.Add("Tag $($identity.Tag) isn't $expectedTag, its version$(if($identity.Signed -eq $true){ ', signed' })") }
+    if($identity.Tag -cne "v$semver"){ $problems.Add("Tag $($identity.Tag) isn't v$semver, its version") }
     if($identity.Prerelease -is [bool] -and $identity.Prerelease -ne [bool]$semver.PreReleaseLabel){ $problems.Add("Prerelease is $($identity.Prerelease), but version $semver $(if($semver.PreReleaseLabel){ 'is' }else{ 'isn''t' }) a prerelease") }
 }
 #Only in a release.json from ModuleForge 1.7 or newer. One from before has no Files, and never says it's signed
 if($identity.Signed -eq $true)
 {
-    $signatureShapes = [ordered]@{ Thumbprint = '^[0-9a-f]{64}$'; SignedFrom = '^v.'; SignedFromRunId = '^\d+$'; UnsignedPackageSHA256 = '^[0-9a-f]{64}$' }
+    $signatureShapes = [ordered]@{ Subject = '.'; Thumbprint = '^[0-9a-f]{64}$'; UnsignedPackageSHA256 = '^[0-9a-f]{64}$' }
     foreach($field in $signatureShapes.Keys)
     {
         if("$($identity.Signature.$field)" -notmatch $signatureShapes[$field]){ $problems.Add("Signed is true, but Signature has no $field") }
     }
+    if("$($identity.Signature.Certificates.SHA256)" -notmatch '^[0-9a-f]{64}$' -or !$identity.Signature.Certificates.Name){ $problems.Add('Signed is true, but Signature has no Certificates, with a Name and a SHA256') }
 }
 if($identity.Sbom -and ("$($identity.Sbom.SHA256)" -notmatch '^[0-9a-f]{64}$' -or !$identity.Sbom.Name)){ $problems.Add('Sbom should have a Name and a SHA256') }
 $files = if($identity.Files -is [Collections.IDictionary]){ $identity.Files }
@@ -183,9 +182,8 @@ if($ModuleBase)
         foreach($name in $files.Keys | Where-Object { !$seen.Contains($_) -and $_ -notin "$moduleName.psd1", "$moduleName.psm1" }){ $problems.Add("$name is in the release, but isn't in $ModuleBase") }
         $checked.Add('EveryFile')
     }
-    #Where each of the three records the release. Only what the build recorded is compared. Signing a copy leaves the
-    #build's record as it is, so that names the run that built it, not the one that signed it
-    $built = @{ Commit = $identity.Commit; Repository = $identity.Repository; RunId = $(if($identity.Signed -eq $true){ $identity.Signature.SignedFromRunId }else{ $identity.RunId }) }
+    #Where each of the three records the release. Only what the build recorded is compared
+    $built = @{ Commit = $identity.Commit; Repository = $identity.Repository; RunId = $identity.RunId }
     $compare = {
         param([string]$Where, [hashtable]$Recorded)
         foreach($field in 'Commit', 'RunId', 'Repository')
@@ -203,7 +201,6 @@ if($ModuleBase)
             $checked.Add('Manifest')
             $manifestVersion = "$($manifest.ModuleVersion)$(if($manifest.PrivateData.PSData.Prerelease){ "-$($manifest.PrivateData.PSData.Prerelease)" })"
             if($semver -and $manifestVersion -ne "$semver"){ $problems.Add("The manifest is version $manifestVersion, but release.json has $semver") }
-            if($manifest.PrivateData.ModuleForge.SignedFrom -and "$($manifest.PrivateData.ModuleForge.SignedFrom)" -cne "$($identity.Signature.SignedFrom)"){ $problems.Add("The manifest says it's a signed copy of $($manifest.PrivateData.ModuleForge.SignedFrom), but release.json has '$($identity.Signature.SignedFrom)'") }
             $source = $manifest.PrivateData.ModuleForge.Source
             if($source -is [Collections.IDictionary] -and $source.Commit)
             {
@@ -214,10 +211,11 @@ if($ModuleBase)
             $problems.Add("$($moduleFiles.psd1.Name) isn't a manifest this script can read: $($_.Exception.Message)")
         }
     }
-    if($moduleFiles.psm1)
+    #The header is the comment the build writes at the top of each code file. A module with validators has three
+    $codeFiles = @($moduleFiles.psm1) + @(Get-ChildItem -LiteralPath $ModuleBase -File -ErrorAction Ignore | Where-Object { $_.Name -in "$moduleName.Types.ps1", "$moduleName.Main.ps1" })
+    foreach($codeFile in $codeFiles | Where-Object { $_ })
     {
-        #The header is the comment the build writes at the top of the .psm1
-        $header = @(Get-Content -LiteralPath $moduleFiles.psm1.FullName -TotalCount 40)
+        $header = @(Get-Content -LiteralPath $codeFile.FullName -TotalCount 40)
         $end = [array]::FindIndex($header, [Predicate[string]]{ param($l) $l.Trim() -eq '#>' })
         $recorded = @{}
         if($header.Count -and $header[0].Trim() -eq '<#' -and $end -gt 0)
@@ -229,8 +227,8 @@ if($ModuleBase)
         }
         if($recorded.Count)
         {
-            $checked.Add('Header')
-            & $compare '.psm1 header' $recorded
+            if(!$checked.Contains('Header')){ $checked.Add('Header') }
+            & $compare "$($codeFile.Name.Substring($moduleName.Length)) header" $recorded
         }
     }
 }
