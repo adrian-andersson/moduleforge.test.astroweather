@@ -314,7 +314,7 @@ jobs:
           $selected | Select-Object Name,Version,Prerelease,Repository | Format-Table
           #The bootstrap: the other build tools BuildDependencies.psd1 lists, at their pins, as the template's step installs
           #them. ModuleForge is left out, as this repository installs the version it tests from GitHub Packages above
-          $tools = ./scripts/Install-MFBuildDependencies.ps1 -Bootstrap -Name Pester,PSScriptAnalyzer
+          $tools = ./scripts/Install-MFBuildDependencies.ps1 -Bootstrap -Exclude ModuleForge
           $tools|Format-Table
           #Each step is a new session, so later steps import this exact version, in case a persistent runner has others
           $moduleForgeVersion = "$($selected.Version)"
@@ -846,9 +846,8 @@ jobs:
           MF_FEED_TOKEN_5: ${{ secrets.MF_FEED_TOKEN_5 }}
         run: |
           $VerbosePreference = 'Continue'
-          #Installing runs none of their code. Only the build test does. ModuleForge is left out, as this job never uses it,
-          #and -Bootstrap alone would take it from PSGallery
-          $tools = ./scripts/Install-MFBuildDependencies.ps1 -Bootstrap -Name Pester,PSScriptAnalyzer
+          #Without ModuleForge, as this job builds nothing. Installing runs none of their code. Only the build test does
+          $tools = ./scripts/Install-MFBuildDependencies.ps1 -Bootstrap -Exclude ModuleForge
           $tools|Format-Table
           "PESTER_VERSION=$(($tools | Where-Object Name -eq 'Pester').ModuleVersion)" >> $env:GITHUB_ENV
 
